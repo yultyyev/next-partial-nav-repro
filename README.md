@@ -33,6 +33,7 @@ we have observed in production on self-hosted Next 16.3.0 with **no cache in
 front at all** (origin responses: `~` first byte, `x-nextjs-postponed: 1`, no
 `x-nextjs-cache`; same #412 + error screen on every click while direct loads
 stayed 200), and which the #96339 class of server-side bugs also produced.
+#99861 was another such bug, fixed on the server by #101357 in 16.5.0.
 Prevention can fail; this issue is about what the client does **when a partial
 payload arrives anyway**: today, the worst possible outcome, when a full-page
 load — demonstrably fine — was one fallback away.
@@ -64,13 +65,13 @@ a built app; `next dev` does not prerender, so it has nothing to mis-serve.
 `npm run seed`:
 
 ```
-seeded: HTTP 200 cache=STORE bytes=3409 firstByte='~' (PARTIAL by design — prefetch of a PPR route)
+seeded: HTTP 200 cache=STORE bytes=3279 firstByte='~' (PARTIAL by design — prefetch of a PPR route)
 ```
 
 `npm run verify` (headless, server half only):
 
 ```
-navigation-shaped request: HTTP 200 cache=HIT bytes=3409 firstByte='~'
+navigation-shaped request: HTTP 200 cache=HIT bytes=3279 firstByte='~'
 => the navigation was served a PARTIAL payload. A real router navigation consuming this crashes with React #412.
 document request:           HTTP 200 cache=PASS (direct open works)
 ```
@@ -85,9 +86,10 @@ MPA fallback attempted:   false  (the existing fetch-level fallback never fires)
 REPRODUCED: navigation crashed with React #412 and no fallback.
 ```
 
-Reproduces on `next@16.3.0` and on canary (tested on `16.3.1-canary.15`).
+Reproduces on `next@16.5.1` and on canary (`16.6.0-canary.18`), last checked
+2026-12-14. First reported on `16.3.0`.
 
-## Mechanism (verified against 16.3.0 dist and canary source)
+## Mechanism (traced on 16.3.0, source re-checked on 16.5.1 and 16.6.0-canary.18)
 
 The crash is **not** an unhandled fetch error — the navigation itself settles
 normally. Precisely:
@@ -105,11 +107,10 @@ Reader asymmetry: the **segment-cache reader**
 (`packages/next/src/client/components/segment-cache/cache.ts`) passes
 `allowPartialStream: true` — correct, prefetch payloads are partial by design.
 The **navigation consumption path** has no equivalent opt-in *and no
-stream-level failure containment*: in `16.3.0`
-(`router-reducer/fetch-server-response.ts`) the only branch that would pass
-`{ allowPartialStream: postponed }` is annotated as reachable solely under
-legacy PPR, and on canary it is gone — `shouldImmediatelyDecode` is hardcoded
-`true` and the branch is replaced by `res.flightResponsePromise!`.
+stream-level failure containment*: `fetchServerResponse`
+(`router-reducer/fetch-server-response.ts`) decodes with `allowPartialStream`
+only when a dev-only HMR abort signal is present. It does read the `~` marker,
+but only records it as `isResponsePartial`; nothing falls back because of it.
 
 ## Why fix the client, given #96426 chose prevention
 
@@ -133,7 +134,7 @@ user cost is one full-page load instead of a dead end.
 
 ## Environment
 
-- next `16.3.0` (also reproduces on `16.3.1-canary.15`)
-- react / react-dom `19.2.0`
+- next `16.5.1` (also reproduces on `16.6.0-canary.18`)
+- react / react-dom `19.3.1`
 - `cacheComponents: true`
-- Node 24, macOS arm64
+- Node 26, macOS arm64
