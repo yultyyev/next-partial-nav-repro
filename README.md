@@ -86,8 +86,8 @@ MPA fallback attempted:   false  (the existing fetch-level fallback never fires)
 REPRODUCED: navigation crashed with React #412 and no fallback.
 ```
 
-Reproduces on `next@16.5.1` and on canary (`16.6.0-canary.18`), last checked
-2026-12-14. First reported on `16.3.0`.
+Reproduces on `next@16.5.3` and on canary (`16.6.0-canary.35`), last checked
+2026-12-24. First reported on `16.3.0`.
 
 ## Mechanism (traced on 16.3.0, source re-checked on 16.5.1 and 16.6.0-canary.18)
 
@@ -134,7 +134,7 @@ user cost is one full-page load instead of a dead end.
 
 ## Environment
 
-- next `16.5.1` (also reproduces on `16.6.0-canary.18`)
+- next `16.5.3` (also reproduces on `16.6.0-canary.35`)
 - react / react-dom `19.3.1`
 - `cacheComponents: true`
 - Node 26, macOS arm64
